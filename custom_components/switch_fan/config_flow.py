@@ -20,7 +20,7 @@ from homeassistant.helpers.schema_config_entry_flow import (
     SchemaFlowMenuStep,
 )
 
-from .const import CONF_HIDE_MEMBERS, DOMAIN
+from .const import CONF_HIDE_MEMBERS, CONF_INTERLOCKED, DOMAIN
 
 OPTIONS_SCHEMA = vol.Schema(
     {
@@ -31,6 +31,7 @@ OPTIONS_SCHEMA = vol.Schema(
             )
         ),
         vol.Required(CONF_HIDE_MEMBERS, default=False): selector.BooleanSelector(),
+        vol.Required(CONF_INTERLOCKED, default=False): selector.BooleanSelector(),
         vol.Optional(CONF_DEVICE_ID): selector.DeviceSelector(),
     }
 )

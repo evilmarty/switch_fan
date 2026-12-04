@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
-from typing import Any
+from typing import Any, Self
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
@@ -24,10 +25,34 @@ from homeassistant.helpers.event import (
     EventStateChangedData,
     async_track_state_change_event,
 )
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util.percentage import (
     percentage_to_ranged_value,
     ranged_value_to_percentage,
 )
+
+from .const import CONF_INTERLOCKED
+
+ATTR_LAST_PERCENTAGE = "last_percentage"
+
+
+@dataclass
+class SwitchFanExtraStoredData(ExtraStoredData):
+    """Extra data persisted across restarts."""
+
+    last_percentage: int | None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a dict representation of the stored data."""
+        return {ATTR_LAST_PERCENTAGE: self.last_percentage}
+
+    @classmethod
+    def from_dict(cls, restored: dict[str, Any]) -> Self:
+        """Initialize stored data from a dict."""
+        value = restored.get(ATTR_LAST_PERCENTAGE)
+        if not isinstance(value, int) or not 0 < value <= 100:
+            value = None
+        return cls(last_percentage=value)
 
 
 async def async_setup_entry(
@@ -58,12 +83,13 @@ async def async_setup_entry(
                 name=name,
                 entity_ids=entity_ids,
                 device_entry=device_entry,
+                interlocked=config_entry.options.get(CONF_INTERLOCKED, False),
             )
         ]
     )
 
 
-class SwitchFan(FanEntity):
+class SwitchFan(FanEntity, RestoreEntity):
     """Switch Fan entity."""
 
     _attr_has_entity_name = True
@@ -74,14 +100,22 @@ class SwitchFan(FanEntity):
         name: str,
         entity_ids: list[str],
         device_entry: dr.AnyDeviceEntry | None,
+        interlocked: bool = False,
     ) -> None:
-        """Initialize the fan entity."""
+        """Initialize the fan entity.
+
+        interlocked: the controller turns the previous speed off by itself
+        when another speed is turned on.
+        """
         features = FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF
         # If we have more than 1 entity then we can set multiple speeds
         if len(entity_ids) > 1:
             features |= FanEntityFeature.SET_SPEED
         self.entity_ids = entity_ids
         self.entity_states = {}
+        self.interlocked = interlocked
+        # The most recent non-zero speed, used when turning on without a speed
+        self._last_percentage: int | None = None
         self._attr_unique_id = unique_id
         self._attr_name = name
         self._attr_speed_count = len(entity_ids)
@@ -117,10 +151,31 @@ class SwitchFan(FanEntity):
             entity_id: getattr(self.hass.states.get(entity_id), ATTR_STATE, None)
             for entity_id in self.entity_ids
         }
+        self._remember_percentage()
         self.async_write_ha_state()
+
+    def _remember_percentage(self) -> None:
+        """Remember the current speed if the fan is running."""
+        percentage = self.percentage
+        if percentage:
+            self._last_percentage = percentage
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the remembered speed."""
+        return {ATTR_LAST_PERCENTAGE: self._last_percentage}
+
+    @property
+    def extra_restore_state_data(self) -> SwitchFanExtraStoredData:
+        """Data to persist across restarts."""
+        return SwitchFanExtraStoredData(self._last_percentage)
 
     async def async_added_to_hass(self) -> None:
         """Entity added to HASS."""
+        await super().async_added_to_hass()
+        if (extra_data := await self.async_get_last_extra_data()) is not None:
+            restored = SwitchFanExtraStoredData.from_dict(extra_data.as_dict())
+            self._last_percentage = restored.last_percentage
         self.refresh_entity_states()
         self.async_on_remove(
             async_track_state_change_event(
@@ -134,7 +189,9 @@ class SwitchFan(FanEntity):
     def async_update_event_state_callback(self, event: Event[EventStateChangedData]):
         """Watched entity's state has changed."""
         entity_id = event.data["entity_id"]
-        self.entity_states[entity_id] = event.data["new_state"].state
+        new_state = event.data["new_state"]
+        self.entity_states[entity_id] = new_state.state if new_state else None
+        self._remember_percentage()
         self.async_write_ha_state()
 
     @property
@@ -168,7 +225,8 @@ class SwitchFan(FanEntity):
         """Set the fan speed by percentage.
 
         The percentage is converted to a index used to select the active
-        entity from the list of entities.
+        entity from the list of entities. The other entities are turned off,
+        unless the controller is interlocked and does that by itself.
         """
         if percentage == 0:
             await self.async_turn_off()
@@ -177,6 +235,8 @@ class SwitchFan(FanEntity):
         index = value - 1
         entity_id = self.entity_ids[index]
         await self.call_service(SERVICE_TURN_ON, [entity_id])
+        if self.interlocked:
+            return
         await self.call_service(
             SERVICE_TURN_OFF,
             [eid for eid in self.entity_ids if eid != entity_id],
@@ -198,12 +258,15 @@ class SwitchFan(FanEntity):
         """Turn on the fan.
 
         If a percentage is given then the fan speed is set to that. Otherwise
-        the first entity is turned on.
+        the fan resumes the last speed it ran at, or the first entity is turned
+        on if no speed has been remembered yet.
         """
         if percentage is not None:
             await self.async_set_percentage(percentage)
         elif self.is_on:
             # If we're on then do nothing
             return
+        elif self._last_percentage:
+            await self.async_set_percentage(self._last_percentage)
         else:
             await self.async_increase_speed()

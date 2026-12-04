@@ -3,3 +3,4 @@
 DOMAIN = "switch_fan"
 
 CONF_HIDE_MEMBERS = "hide_members"
+CONF_INTERLOCKED = "interlocked"
