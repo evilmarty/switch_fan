@@ -1,0 +1,18 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test-ha:
+    # HA >= 2026.8 (our minimum) needs Python 3.14.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e ".[test-ha]"
+      - run: pytest -v

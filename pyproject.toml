@@ -1,0 +1,26 @@
+[project]
+name = "switch-fan"
+version = "0.2.2"
+description = "Home Assistant helper that combines switches and lights into a fan entity."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.optional-dependencies]
+# Home Assistant tests. The harness needs Linux (WSL or CI), not native Windows.
+# HA >= 2026.8 (our minimum) needs Python 3.14.
+test-ha = ["pytest-homeassistant-custom-component>=0.13"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# A Home Assistant custom integration, not a distributable package.
+py-modules = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# Put the repo root on sys.path so `custom_components.switch_fan` imports.
+pythonpath = ["."]

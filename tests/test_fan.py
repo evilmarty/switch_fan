@@ -12,14 +12,19 @@ from homeassistant.components.fan import (
 from homeassistant.components.switch import (
     DOMAIN as SWITCH_DOMAIN,
     SERVICE_TURN_OFF as SWITCH_SERVICE_TURN_OFF,
+    SERVICE_TURN_ON as SWITCH_SERVICE_TURN_ON,
 )
-from homeassistant.components.switch_fan.const import DOMAIN
+from custom_components.switch_fan.const import DOMAIN
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.setup import async_setup_component
 
-from tests.common import MockConfigEntry, setup_test_component_platform
-from tests.components.switch.common import MockSwitch
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache_with_extra_data,
+    setup_test_component_platform,
+)
+from tests.helpers import MockSwitch
 
 SWITCH_FAN = "fan.my_switch_fan"
 
@@ -302,3 +307,148 @@ async def test_set_percentage(
     assert hass.states.get(mock_switch_entity_ids[0]).state == STATE_OFF
     assert hass.states.get(mock_switch_entity_ids[1]).state == STATE_OFF
     assert hass.states.get(mock_switch_entity_ids[2]).state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    "mock_switch_entities",
+    [
+        [
+            MockSwitch("switch.low", STATE_OFF),
+            MockSwitch("switch.medium", STATE_OFF),
+            MockSwitch("switch.high", STATE_OFF),
+        ]
+    ],
+)
+@pytest.mark.usefixtures("setup_hass")
+@pytest.mark.usefixtures("setup_config_entry")
+async def test_turn_on_resumes_last_speed(
+    hass: HomeAssistant, mock_switch_entity_ids: list[str]
+) -> None:
+    """Turning on without a speed resumes the last speed the fan ran at."""
+    await hass.services.async_call(
+        FAN_DOMAIN,
+        FAN_SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: SWITCH_FAN, ATTR_PERCENTAGE: 100},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(SWITCH_FAN).attributes.get(ATTR_PERCENTAGE) == 100
+
+    await hass.services.async_call(
+        FAN_DOMAIN,
+        FAN_SERVICE_TURN_OFF,
+        {ATTR_ENTITY_ID: SWITCH_FAN},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(SWITCH_FAN)
+    assert state.state == STATE_OFF
+    assert state.attributes.get("last_percentage") == 100
+
+    await hass.services.async_call(
+        FAN_DOMAIN,
+        FAN_SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: SWITCH_FAN},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(SWITCH_FAN)
+    assert state.state == STATE_ON
+    assert state.attributes.get(ATTR_PERCENTAGE) == 100
+
+    assert hass.states.get(mock_switch_entity_ids[0]).state == STATE_OFF
+    assert hass.states.get(mock_switch_entity_ids[1]).state == STATE_OFF
+    assert hass.states.get(mock_switch_entity_ids[2]).state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    "mock_switch_entities",
+    [
+        [
+            MockSwitch("switch.low", STATE_OFF),
+            MockSwitch("switch.medium", STATE_OFF),
+            MockSwitch("switch.high", STATE_OFF),
+        ]
+    ],
+)
+@pytest.mark.usefixtures("setup_hass")
+@pytest.mark.usefixtures("setup_config_entry")
+async def test_remembers_speed_set_outside_fan(
+    hass: HomeAssistant, mock_switch_entity_ids: list[str]
+) -> None:
+    """A speed selected by switching a member directly is also remembered."""
+    await hass.services.async_call(
+        SWITCH_DOMAIN,
+        SWITCH_SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: mock_switch_entity_ids[1]},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        SWITCH_DOMAIN,
+        SWITCH_SERVICE_TURN_OFF,
+        {ATTR_ENTITY_ID: mock_switch_entity_ids[1]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        FAN_DOMAIN,
+        FAN_SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: SWITCH_FAN},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get(SWITCH_FAN)
+    assert state.attributes.get(ATTR_PERCENTAGE) == 66
+    assert hass.states.get(mock_switch_entity_ids[1]).state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    "mock_switch_entities",
+    [
+        [
+            MockSwitch("switch.low", STATE_OFF),
+            MockSwitch("switch.medium", STATE_OFF),
+            MockSwitch("switch.high", STATE_OFF),
+        ]
+    ],
+)
+async def test_last_speed_restored_after_restart(
+    hass: HomeAssistant, mock_switch_entity_ids: list[str]
+) -> None:
+    """The remembered speed survives a Home Assistant restart."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        [(State(SWITCH_FAN, STATE_OFF), {"last_percentage": 66})],
+    )
+    assert await async_setup_component(hass, "homeassistant", {})
+    config_entry = MockConfigEntry(
+        data={},
+        domain=DOMAIN,
+        options={
+            "entities": mock_switch_entity_ids,
+            "name": "My switch fan",
+        },
+        title="My switch fan",
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(SWITCH_FAN)
+    assert state.state == STATE_OFF
+    assert state.attributes.get("last_percentage") == 66
+
+    await hass.services.async_call(
+        FAN_DOMAIN,
+        FAN_SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: SWITCH_FAN},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(SWITCH_FAN).attributes.get(ATTR_PERCENTAGE) == 66
+    assert hass.states.get(mock_switch_entity_ids[1]).state == STATE_ON

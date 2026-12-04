@@ -3,11 +3,11 @@
 import pytest
 
 from homeassistant.components.fan import FanEntityFeature
-from homeassistant.components.switch_fan.const import DOMAIN
+from custom_components.switch_fan.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from tests.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 
 @pytest.mark.parametrize("platform", ["fan"])
@@ -41,6 +41,7 @@ async def test_setup_and_remove_config_entry(
     assert state.state == "off"
     assert state.attributes == {
         "friendly_name": "My switch fan",
+        "last_percentage": None,
         "percentage": 0,
         "percentage_step": 33.333333333333336,
         "preset_mode": None,
