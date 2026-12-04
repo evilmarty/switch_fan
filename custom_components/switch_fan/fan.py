@@ -31,6 +31,8 @@ from homeassistant.util.percentage import (
     ranged_value_to_percentage,
 )
 
+from .const import CONF_INTERLOCKED
+
 ATTR_LAST_PERCENTAGE = "last_percentage"
 
 
@@ -81,6 +83,7 @@ async def async_setup_entry(
                 name=name,
                 entity_ids=entity_ids,
                 device_entry=device_entry,
+                interlocked=config_entry.options.get(CONF_INTERLOCKED, False),
             )
         ]
     )
@@ -97,14 +100,20 @@ class SwitchFan(FanEntity, RestoreEntity):
         name: str,
         entity_ids: list[str],
         device_entry: dr.AnyDeviceEntry | None,
+        interlocked: bool = False,
     ) -> None:
-        """Initialize the fan entity."""
+        """Initialize the fan entity.
+
+        interlocked: the controller turns the previous speed off by itself
+        when another speed is turned on.
+        """
         features = FanEntityFeature.TURN_ON | FanEntityFeature.TURN_OFF
         # If we have more than 1 entity then we can set multiple speeds
         if len(entity_ids) > 1:
             features |= FanEntityFeature.SET_SPEED
         self.entity_ids = entity_ids
         self.entity_states = {}
+        self.interlocked = interlocked
         # The most recent non-zero speed, used when turning on without a speed
         self._last_percentage: int | None = None
         self._attr_unique_id = unique_id
@@ -216,7 +225,8 @@ class SwitchFan(FanEntity, RestoreEntity):
         """Set the fan speed by percentage.
 
         The percentage is converted to a index used to select the active
-        entity from the list of entities.
+        entity from the list of entities. The other entities are turned off,
+        unless the controller is interlocked and does that by itself.
         """
         if percentage == 0:
             await self.async_turn_off()
@@ -225,6 +235,8 @@ class SwitchFan(FanEntity, RestoreEntity):
         index = value - 1
         entity_id = self.entity_ids[index]
         await self.call_service(SERVICE_TURN_ON, [entity_id])
+        if self.interlocked:
+            return
         await self.call_service(
             SERVICE_TURN_OFF,
             [eid for eid in self.entity_ids if eid != entity_id],

@@ -37,6 +37,7 @@ async def test_config_flow(
     assert result["options"] == {
         "entities": input_entity_ids,
         "hide_members": False,
+        "interlocked": False,
         "name": "My switch fan",
     }
     assert len(mock_setup_entry.mock_calls) == 1
@@ -46,6 +47,7 @@ async def test_config_flow(
     assert config_entry.options == {
         "entities": input_entity_ids,
         "hide_members": False,
+        "interlocked": False,
         "name": "My switch fan",
     }
     assert config_entry.title == "My switch fan"
@@ -107,12 +109,14 @@ async def test_options(
     assert result["data"] == {
         "entities": input_entity_ids2,
         "hide_members": False,
+        "interlocked": False,
         "name": "My switch fan",
     }
     assert config_entry.data == {}
     assert config_entry.options == {
         "entities": input_entity_ids2,
         "hide_members": False,
+        "interlocked": False,
         "name": "My switch fan",
     }
     assert config_entry.title == "My switch fan"
