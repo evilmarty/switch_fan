@@ -11,8 +11,6 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-pytestmark = pytest.mark.usefixtures("mock_setup_entry")
-
 
 @pytest.mark.parametrize("platform", ["fan"])
 async def test_config_flow(
