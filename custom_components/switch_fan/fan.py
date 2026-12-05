@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
-from typing import Any, Self
+from typing import Any
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
@@ -25,34 +24,13 @@ from homeassistant.helpers.event import (
     EventStateChangedData,
     async_track_state_change_event,
 )
-from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util.percentage import (
     percentage_to_ranged_value,
     ranged_value_to_percentage,
 )
 
-from .const import CONF_INTERLOCKED
-
-ATTR_LAST_PERCENTAGE = "last_percentage"
-
-
-@dataclass
-class SwitchFanExtraStoredData(ExtraStoredData):
-    """Extra data persisted across restarts."""
-
-    last_percentage: int | None
-
-    def as_dict(self) -> dict[str, Any]:
-        """Return a dict representation of the stored data."""
-        return {ATTR_LAST_PERCENTAGE: self.last_percentage}
-
-    @classmethod
-    def from_dict(cls, restored: dict[str, Any]) -> Self:
-        """Initialize stored data from a dict."""
-        value = restored.get(ATTR_LAST_PERCENTAGE)
-        if not isinstance(value, int) or not 0 < value <= 100:
-            value = None
-        return cls(last_percentage=value)
+from .const import ATTR_LAST_PERCENTAGE, CONF_INTERLOCKED
 
 
 async def async_setup_entry(
@@ -165,17 +143,14 @@ class SwitchFan(FanEntity, RestoreEntity):
         """Expose the remembered speed."""
         return {ATTR_LAST_PERCENTAGE: self._last_percentage}
 
-    @property
-    def extra_restore_state_data(self) -> SwitchFanExtraStoredData:
-        """Data to persist across restarts."""
-        return SwitchFanExtraStoredData(self._last_percentage)
-
     async def async_added_to_hass(self) -> None:
         """Entity added to HASS."""
         await super().async_added_to_hass()
-        if (extra_data := await self.async_get_last_extra_data()) is not None:
-            restored = SwitchFanExtraStoredData.from_dict(extra_data.as_dict())
-            self._last_percentage = restored.last_percentage
+        # The remembered speed is restored from the last state's attributes.
+        if (last_state := await self.async_get_last_state()) is not None:
+            value = last_state.attributes.get(ATTR_LAST_PERCENTAGE)
+            if isinstance(value, int) and 0 < value <= 100:
+                self._last_percentage = value
         self.refresh_entity_states()
         self.async_on_remove(
             async_track_state_change_event(

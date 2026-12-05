@@ -21,7 +21,7 @@ from homeassistant.setup import async_setup_component
 
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
-    mock_restore_cache_with_extra_data,
+    mock_restore_cache,
     setup_test_component_platform,
 )
 from tests.helpers import (
@@ -424,9 +424,9 @@ async def test_last_speed_restored_after_restart(
     hass: HomeAssistant, mock_switch_entity_ids: list[str]
 ) -> None:
     """The remembered speed survives a Home Assistant restart."""
-    mock_restore_cache_with_extra_data(
+    mock_restore_cache(
         hass,
-        [(State(SWITCH_FAN, STATE_OFF), {"last_percentage": 66})],
+        [State(SWITCH_FAN, STATE_OFF, {"last_percentage": 66})],
     )
     assert await async_setup_component(hass, "homeassistant", {})
     config_entry = MockConfigEntry(
