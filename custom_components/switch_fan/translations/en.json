@@ -9,9 +9,13 @@
                     "device_id": "Device",
                     "entities": "Entities (slowest to fastest)",
                     "hide_members": "Hide members",
-                    "name": "Name"
+                    "name": "Name",
+                    "interlocked": "Controller turns the previous speed off by itself"
                 },
-                "description": "New Switch Fan"
+                "description": "New Switch Fan",
+                "data_description": {
+                    "interlocked": "Turn on if the controller turns the previous speed switch off when you turn on another speed. Then the fan only turns on the new speed's switch."
+                }
             }
         }
     },
@@ -20,7 +24,11 @@
             "init": {
                 "data": {
                     "entities": "Entities (slowest to fastest)",
-                    "hide_members": "Hide members"
+                    "hide_members": "Hide members",
+                    "interlocked": "Controller turns the previous speed off by itself"
+                },
+                "data_description": {
+                    "interlocked": "Turn on if the controller turns the previous speed switch off when you turn on another speed. Then the fan only turns on the new speed's switch."
                 }
             }
         }

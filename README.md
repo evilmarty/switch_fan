@@ -32,3 +32,21 @@ After you have installed the custom component (see above):
 Optionally select a device to associate the fan with. The fan is linked to that
 device without taking ownership of it. Changing or clearing the device selection
 updates the association and removes stale devices previously created by the helper.
+
+### Controllers that switch speeds themselves
+
+Some fan controllers turn the previous speed off by themselves when you turn on
+another speed. If yours does, select **Controller turns the previous speed off
+by itself** when you create the fan, or later in its options. The fan then only
+turns on the new speed's switch when the speed changes, instead of also turning
+off the other speed switches, which can make such a controller stay on its
+current speed. Turning the fan off still turns all its switches off.
+
+### Remembering the last speed
+
+The fan remembers the last speed it ran at, whether that speed was set through
+the fan or by switching one of its entities directly. Turning the fan on without
+specifying a speed resumes that speed instead of always starting at the slowest.
+If no speed has been remembered yet, the fan starts at the slowest speed. The
+remembered speed is kept across Home Assistant restarts and is shown in the
+`last_percentage` attribute.
