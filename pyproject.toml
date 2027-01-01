@@ -9,7 +9,7 @@ dependencies = []
 [project.optional-dependencies]
 # Home Assistant tests. The harness needs Linux (WSL or CI), not native Windows.
 # HA >= 2026.8 (our minimum) needs Python 3.14.
-test-ha = ["pytest-homeassistant-custom-component>=0.13"]
+test-ha = ["pytest-homeassistant-custom-component>=0.13", "habluetooth<10"]
 
 [build-system]
 requires = ["setuptools>=64"]
